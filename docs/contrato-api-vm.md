@@ -49,12 +49,13 @@ Headers: `Authorization`, `Content-Type: application/json`, `Idempotency-Key: <e
   | `extracao`, `designacao` | `limit` | inteiro 1–10000 | limite do script |
   | `envio_aria` | `lote` | `opme`, `prazo`, `prioritarias`, `odonto` | `--lote <valor>`; ausente = todos os lotes |
   | `envio_aria` | `sem_aria` | `true` (só vem quando ligado) | `--sem-aria`: só separa os lotes, não envia |
+  | `previa_envio` | `lote` | `opme`, `prazo`, `prioritarias`, `odonto` | `--lote <valor>`: prévia só desse lote (os outros lotes de hoje ficam); ausente = todos |
   | `conferencia_aria` | `data` | `AAAA-MM-DD`, até hoje | `--data <valor>`; ausente = hoje |
   | `conferencia_aria` | `lote` | `opme`, `prazo`, `prioritarias`, `odonto` | `--lote <valor>`; ausente = todos |
   | `conferencia_aria` | `sem_siags` | `true` (só vem quando ligado) | `--sem-siags`: não consulta o SIAGS (usa só o status da Aria) |
 
   `previa_envio` é a **prévia do envio** (novo em 19/11/2026, **a VM precisa incluir na `VM_SCRIPTS`**):
-  roda `envio_aria.py` **sem** `--enviar` e **sem** `--sem-aria`, sem parâmetros. Monta os lotes, consulta o
+  roda `envio_aria.py` **sem** `--enviar` e **sem** `--sem-aria`; o único parâmetro é `lote` (prévia de um lote só). Monta os lotes, consulta o
   histórico da Aria (avisa lote já criado hoje) e gera o relatório do envio (que vai ao painel pelo
   `POST /api/rpa/ingestao/relatorios-envio`), mas **não cria nada na Aria**. Liberado para todos (nível 5):
   o botão "Gerar prévia do envio" da tela de Início dispara este script. Enquanto a VM não o conhecer, o

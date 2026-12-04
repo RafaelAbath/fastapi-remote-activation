@@ -215,6 +215,13 @@ def test_previa_envio_roda_sem_nenhuma_flag_de_envio(client):
     assert job["log_tail"][0].split(" ", 1)[1] == "args: "
 
 
-@pytest.mark.parametrize("parameters", [{"limit": 5}, {"sem_aria": True}, {"lote": "opme"}])
-def test_previa_envio_nao_aceita_parametros(client, parameters):
+def test_previa_envio_de_um_lote_passa_o_lote_e_nenhuma_flag_de_envio(client):
+    job_id = create(client, script="previa_envio", parameters={"lote": "opme"}).json()["job_id"]
+    job = wait_final(client, job_id)
+    assert job["status"] == "SUCCEEDED"
+    assert job["log_tail"][0].split(" ", 1)[1] == "args: --lote opme"
+
+
+@pytest.mark.parametrize("parameters", [{"limit": 5}, {"sem_aria": True}, {"lote": "opme", "sem_aria": True}])
+def test_previa_envio_so_aceita_lote(client, parameters):
     assert create(client, script="previa_envio", parameters=parameters).status_code == 422
