@@ -30,11 +30,12 @@ RESULT_PREFIXES = {
 _CAMPOS_OBRIGATORIOS = {"extracao": ("senha",), "designacao": ("senha", "setor"), "envio_aria": ("senha",)}
 
 # Parâmetros aceitos por script (nome em VM_SCRIPTS); os não listados aceitam só `limit`.
-# previa_envio não aceita nenhum: é o envio_aria.py sem --enviar (monta os lotes e o relatório, não envia).
+# previa_envio aceita só `lote`: é o envio_aria.py sem --enviar (monta os lotes e o relatório, não envia);
+# com `lote`, a prévia refaz só aquele lote e mantém os outros de hoje.
 PARAMETROS_POR_SCRIPT = {
     "envio_aria": {"lote", "sem_aria"},
     "conferencia_aria": {"data", "lote", "sem_siags"},
-    "previa_envio": set(),
+    "previa_envio": {"lote"},
 }
 PARAMETROS_PADRAO = {"limit"}
 
@@ -52,7 +53,10 @@ def montar_argv(base: list[str], script: str, parametros: dict) -> list[str]:
     argv = list(base)
     if script == "previa_envio":
         # O botão "Gerar prévia" do painel é liberado para todos: a prévia nunca pode virar envio real.
-        return [a for a in argv if a not in _FLAGS_PROIBIDAS_NA_PREVIA]
+        argv = [a for a in argv if a not in _FLAGS_PROIBIDAS_NA_PREVIA]
+        if "lote" in parametros:
+            argv += ["--lote", parametros["lote"]]
+        return argv
     if script == "envio_aria":
         # Regra do painel: sem `sem_aria`, envia de verdade (a confirmação do terminal não se aplica).
         argv += ["--sem-aria"] if parametros.get("sem_aria") else ["--enviar", "--sem-confirmacao"]
