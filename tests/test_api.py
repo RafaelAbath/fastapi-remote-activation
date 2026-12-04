@@ -182,6 +182,7 @@ def test_unknown_job_is_404(client):
         ({"sem_aria": True}, "--sem-aria"),
         ({"sem_aria": True, "lote": "odonto"}, "--sem-aria --lote odonto"),
         ({"sem_aria": False, "lote": "prazo"}, "--enviar --sem-confirmacao --lote prazo"),
+        ({"lote": "opme,prazo"}, "--enviar --sem-confirmacao --lote opme,prazo"),
     ],
 )
 def test_envio_aria_monta_flags_do_painel(client, parameters, esperado):
@@ -198,6 +199,7 @@ def test_envio_aria_monta_flags_do_painel(client, parameters, esperado):
         ({"data": "2026-11-14"}, "--data 2026-11-14"),
         ({"data": "2026-11-14", "lote": "prazo"}, "--data 2026-11-14 --lote prazo"),
         ({"sem_siags": True, "lote": "opme"}, "--lote opme --sem-siags"),
+        ({"lote": "opme,prazo"}, "--lote opme,prazo"),
         ({"sem_siags": False}, ""),
     ],
 )
