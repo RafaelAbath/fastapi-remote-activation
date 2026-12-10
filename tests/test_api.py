@@ -45,6 +45,8 @@ def client(tmp_path: Path):
             "conferencia_aria": [sys.executable, str(script), "argv"],
             "ca_simulacao": [sys.executable, str(script), "argv"],
             "ca_execucao": [sys.executable, str(script), "argv"],
+            # Configurado com --enviar por engano: a prévia tem de tirar a flag.
+            "previa_envio": [sys.executable, str(script), "argv", "--enviar"],
         },
         data_dir=tmp_path / "data",
         cancel_grace_seconds=1,
@@ -195,6 +197,7 @@ def test_unknown_job_is_404(client):
         ({"sem_aria": True}, "--sem-aria"),
         ({"sem_aria": True, "lote": "odonto"}, "--sem-aria --lote odonto"),
         ({"sem_aria": False, "lote": "prazo"}, "--enviar --sem-confirmacao --lote prazo"),
+        ({"lote": "opme,prazo"}, "--enviar --sem-confirmacao --lote opme,prazo"),
     ],
 )
 def test_envio_aria_monta_flags_do_painel(client, parameters, esperado):
@@ -211,6 +214,7 @@ def test_envio_aria_monta_flags_do_painel(client, parameters, esperado):
         ({"data": "2026-11-14"}, "--data 2026-11-14"),
         ({"data": "2026-11-14", "lote": "prazo"}, "--data 2026-11-14 --lote prazo"),
         ({"sem_siags": True, "lote": "opme"}, "--lote opme --sem-siags"),
+        ({"lote": "opme,prazo"}, "--lote opme,prazo"),
         ({"sem_siags": False}, ""),
     ],
 )
@@ -252,3 +256,22 @@ def test_contra_auditoria_roda_com_a_filial_num_argumento_so(client):
     assert job["log_tail"][0].split(" ", 1)[1] == (
         "args: --roteiro glosa-de-valor --ano 2025 --filial São Paulo --limite 1 --executar --sim"
     )
+
+
+def test_previa_envio_roda_sem_nenhuma_flag_de_envio(client):
+    job_id = create(client, script="previa_envio").json()["job_id"]
+    job = wait_final(client, job_id)
+    assert job["status"] == "SUCCEEDED"
+    assert job["log_tail"][0].split(" ", 1)[1] == "args: "
+
+
+def test_previa_envio_de_um_lote_passa_o_lote_e_nenhuma_flag_de_envio(client):
+    job_id = create(client, script="previa_envio", parameters={"lote": "opme"}).json()["job_id"]
+    job = wait_final(client, job_id)
+    assert job["status"] == "SUCCEEDED"
+    assert job["log_tail"][0].split(" ", 1)[1] == "args: --lote opme"
+
+
+@pytest.mark.parametrize("parameters", [{"limit": 5}, {"sem_aria": True}, {"lote": "opme", "sem_aria": True}])
+def test_previa_envio_so_aceita_lote(client, parameters):
+    assert create(client, script="previa_envio", parameters=parameters).status_code == 422

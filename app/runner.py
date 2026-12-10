@@ -44,9 +44,12 @@ _PARAMETROS_CA = {*_FLAGS_CA, "taxas", "diarias"}
 SCRIPTS_CA = ("ca_simulacao", "ca_execucao")
 
 # Parâmetros aceitos por script (nome em VM_SCRIPTS); os não listados aceitam só `limit`.
+# previa_envio aceita só `lote`: é o envio_aria.py sem --enviar (monta os lotes e o relatório, não envia);
+# com `lote`, a prévia refaz só aquele lote e mantém os outros de hoje.
 PARAMETROS_POR_SCRIPT = {
     "envio_aria": {"lote", "sem_aria"},
     "conferencia_aria": {"data", "lote", "sem_siags"},
+    "previa_envio": {"lote"},
     "ca_simulacao": _PARAMETROS_CA | {"seguir_acoes"},
     "ca_execucao": _PARAMETROS_CA,
 }
@@ -54,6 +57,10 @@ PARAMETROS_PADRAO = {"limit"}
 
 # Sem estes o script nem começa: o ca-http recusaria, mas só depois de subir o processo.
 PARAMETROS_OBRIGATORIOS = {script: {"roteiro", "ano", "filial"} for script in SCRIPTS_CA}
+
+# Flags que tornam o envio_aria.py um envio real (ou mudam a prévia): nunca rodam na prévia, mesmo que
+# alguém as ponha no comando do VM_SCRIPTS por engano.
+_FLAGS_PROIBIDAS_NA_PREVIA = {"--enviar", "--sem-confirmacao", "--sem-aria"}
 
 
 def parametros_aceitos(script: str) -> set[str]:
@@ -67,6 +74,12 @@ def parametros_obrigatorios(script: str) -> set[str]:
 def montar_argv(base: list[str], script: str, parametros: dict) -> list[str]:
     """Comando do VM_SCRIPTS + as flags que os parâmetros do painel pedem."""
     argv = list(base)
+    if script == "previa_envio":
+        # O botão "Gerar prévia" do painel é liberado para todos: a prévia nunca pode virar envio real.
+        argv = [a for a in argv if a not in _FLAGS_PROIBIDAS_NA_PREVIA]
+        if "lote" in parametros:
+            argv += ["--lote", parametros["lote"]]
+        return argv
     if script == "envio_aria":
         # Regra do painel: sem `sem_aria`, envia de verdade (a confirmação do terminal não se aplica).
         argv += ["--sem-aria"] if parametros.get("sem_aria") else ["--enviar", "--sem-confirmacao"]
