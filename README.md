@@ -74,7 +74,7 @@ Veja [examples/fake_rpa.py](examples/fake_rpa.py).
 
   | O painel manda | A VM roda |
   |---|---|
-  | `{}` | (hoje, todos os lotes, com consulta ao SIAGS nas pendências) |
+  | `{}` | (hoje, todos os lotes, com consulta ao SIAGS em todas as senhas) |
   | `{"data": "2026-11-14", "lote": "prazo"}` | `--data 2026-11-14 --lote prazo` |
   | `{"sem_siags": true}` | `--sem-siags` |
 

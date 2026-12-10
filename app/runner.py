@@ -29,13 +29,39 @@ RESULT_PREFIXES = {
 }
 _CAMPOS_OBRIGATORIOS = {"extracao": ("senha",), "designacao": ("senha", "setor"), "envio_aria": ("senha",)}
 
+# Contra auditoria (ca-http): parâmetros do painel → flags do `python -m siags contra-auditoria`.
+# `bloco` é o `--maquina` do ca-http (o bloco de colunas `PEGS N` da planilha): no painel,
+# "máquina" é esta VM.
+_FLAGS_CA = {
+    "roteiro": "--roteiro",
+    "ano": "--ano",
+    "filial": "--filial",
+    "bloco": "--maquina",
+    "limite": "--limite",
+    "trabalhadores": "--trabalhadores",
+}
+_PARAMETROS_CA = {*_FLAGS_CA, "taxas", "diarias"}
+SCRIPTS_CA = ("ca_simulacao", "ca_execucao")
+
 # Parâmetros aceitos por script (nome em VM_SCRIPTS); os não listados aceitam só `limit`.
-PARAMETROS_POR_SCRIPT = {"envio_aria": {"lote", "sem_aria"}, "conferencia_aria": {"data", "lote", "sem_siags"}}
+PARAMETROS_POR_SCRIPT = {
+    "envio_aria": {"lote", "sem_aria"},
+    "conferencia_aria": {"data", "lote", "sem_siags"},
+    "ca_simulacao": _PARAMETROS_CA | {"seguir_acoes"},
+    "ca_execucao": _PARAMETROS_CA,
+}
 PARAMETROS_PADRAO = {"limit"}
+
+# Sem estes o script nem começa: o ca-http recusaria, mas só depois de subir o processo.
+PARAMETROS_OBRIGATORIOS = {script: {"roteiro", "ano", "filial"} for script in SCRIPTS_CA}
 
 
 def parametros_aceitos(script: str) -> set[str]:
     return PARAMETROS_POR_SCRIPT.get(script, PARAMETROS_PADRAO)
+
+
+def parametros_obrigatorios(script: str) -> set[str]:
+    return PARAMETROS_OBRIGATORIOS.get(script, set())
 
 
 def montar_argv(base: list[str], script: str, parametros: dict) -> list[str]:
@@ -54,6 +80,18 @@ def montar_argv(base: list[str], script: str, parametros: dict) -> list[str]:
             argv += ["--lote", parametros["lote"]]
         if parametros.get("sem_siags"):
             argv += ["--sem-siags"]
+    elif script in SCRIPTS_CA:
+        for nome, flag in _FLAGS_CA.items():
+            if parametros.get(nome) is not None:
+                argv += [flag, str(parametros[nome])]
+        for nome in ("taxas", "diarias", "seguir_acoes"):
+            if parametros.get(nome):
+                argv += ["--" + nome.replace("_", "-")]
+        if script == "ca_execucao":
+            # Escreve no SIAGS. `--sim` pula a confirmação digitada: o stdin daqui é fechado, e a
+            # confirmação é o disparo no painel (só Gestor+). O ca-http ainda exige
+            # SIAGS_CA_AUTORIZADO=sim no .env dele: a segunda chave continua na máquina.
+            argv += ["--executar", "--sim"]
     elif "limit" in parametros:
         argv += ["--limit", str(parametros["limit"])]
     return argv

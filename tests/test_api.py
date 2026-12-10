@@ -43,6 +43,8 @@ def client(tmp_path: Path):
             "lento": [sys.executable, str(script), "slow"],
             "envio_aria": [sys.executable, str(script), "argv"],
             "conferencia_aria": [sys.executable, str(script), "argv"],
+            "ca_simulacao": [sys.executable, str(script), "argv"],
+            "ca_execucao": [sys.executable, str(script), "argv"],
         },
         data_dir=tmp_path / "data",
         cancel_grace_seconds=1,
@@ -115,6 +117,9 @@ def test_failed_job(client):
     assert "código 3" in job["error"]
 
 
+CA = {"roteiro": "glosa-de-valor", "ano": 2025, "filial": "São Paulo"}
+
+
 @pytest.mark.parametrize(
     "kwargs",
     [
@@ -132,6 +137,16 @@ def test_failed_job(client):
         {"script": "conferencia_aria", "parameters": {"data": "2026-11-14; rm -rf /"}},
         {"script": "conferencia_aria", "parameters": {"sem_aria": True}},
         {"script": "conferencia_aria", "parameters": {"limit": 10}},
+        {"script": "ca_simulacao", "parameters": {}},
+        {"script": "ca_simulacao", "parameters": {"roteiro": "glosa-de-valor", "ano": 2025}},
+        {"script": "ca_simulacao", "parameters": {**CA, "roteiro": "glosa; rm -rf /"}},
+        {"script": "ca_simulacao", "parameters": {**CA, "filial": "Brasilia; rm -rf /"}},
+        {"script": "ca_simulacao", "parameters": {**CA, "filial": "--executar"}},
+        {"script": "ca_simulacao", "parameters": {**CA, "ano": "2025"}},
+        {"script": "ca_simulacao", "parameters": {**CA, "trabalhadores": 5}},
+        {"script": "ca_simulacao", "parameters": {**CA, "limit": 10}},
+        {"script": "ca_execucao", "parameters": {**CA, "seguir_acoes": True}},
+        {"script": "extracao", "parameters": {"roteiro": "glosa-de-valor"}},
     ],
 )
 def test_rejects_invalid_payload(client, kwargs):
@@ -204,3 +219,36 @@ def test_conferencia_aria_monta_flags_do_painel(client, parameters, esperado):
     job = wait_final(client, job_id)
     assert job["status"] == "SUCCEEDED"
     assert job["log_tail"][0].split(" ", 1)[1].rstrip() == f"args: {esperado}".rstrip()
+
+
+@pytest.mark.parametrize(
+    ("script", "parameters", "esperado"),
+    [
+        ("ca_simulacao", CA, ["--roteiro", "glosa-de-valor", "--ano", "2025", "--filial", "São Paulo"]),
+        (
+            "ca_simulacao",
+            {**CA, "bloco": 2, "limite": 5, "trabalhadores": 3, "seguir_acoes": True, "taxas": False},
+            ["--roteiro", "glosa-de-valor", "--ano", "2025", "--filial", "São Paulo", "--maquina", "2",
+             "--limite", "5", "--trabalhadores", "3", "--seguir-acoes"],
+        ),
+        (
+            "ca_execucao",
+            {**CA, "roteiro": "glosa-de-quantidade", "diarias": True},
+            ["--roteiro", "glosa-de-quantidade", "--ano", "2025", "--filial", "São Paulo", "--diarias",
+             "--executar", "--sim"],
+        ),
+    ],
+)
+def test_contra_auditoria_monta_flags_do_painel(script, parameters, esperado):
+    from app.runner import montar_argv
+
+    assert montar_argv(["python", "-m", "siags"], script, parameters) == ["python", "-m", "siags", *esperado]
+
+
+def test_contra_auditoria_roda_com_a_filial_num_argumento_so(client):
+    job_id = create(client, script="ca_execucao", parameters={**CA, "limite": 1}).json()["job_id"]
+    job = wait_final(client, job_id)
+    assert job["status"] == "SUCCEEDED"
+    assert job["log_tail"][0].split(" ", 1)[1] == (
+        "args: --roteiro glosa-de-valor --ano 2025 --filial São Paulo --limite 1 --executar --sim"
+    )
