@@ -8,6 +8,7 @@ import time
 import uuid
 from collections import deque
 from datetime import datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from app.config import Settings
@@ -47,6 +48,8 @@ SCRIPTS_CA = ("ca_simulacao", "ca_execucao")
 # previa_envio aceita só `lote`: é o envio_aria.py sem --enviar (monta os lotes e o relatório, não envia);
 # com `lote`, a prévia refaz só aquele lote e mantém os outros de hoje.
 PARAMETROS_POR_SCRIPT = {
+    # `senhas`: lista manual; vira `--arquivo` (extracao_planilha.py grava só a lista, com ORIGEM = ARQUIVO).
+    "extracao": {"limit", "senhas"},
     "envio_aria": {"lote", "sem_aria"},
     "conferencia_aria": {"data", "lote", "sem_siags"},
     "previa_envio": {"lote"},
@@ -71,9 +74,17 @@ def parametros_obrigatorios(script: str) -> set[str]:
     return PARAMETROS_OBRIGATORIOS.get(script, set())
 
 
-def montar_argv(base: list[str], script: str, parametros: dict) -> list[str]:
-    """Comando do VM_SCRIPTS + as flags que os parâmetros do painel pedem."""
+def montar_argv(base: list[str], script: str, parametros: dict, arquivo_senhas: str | None = None) -> list[str]:
+    """Comando do VM_SCRIPTS + as flags que os parâmetros do painel pedem.
+
+    `arquivo_senhas`: o arquivo do job com as `senhas` da extração (JobRunner._arquivo_senhas).
+    """
     argv = list(base)
+    if script == "extracao" and parametros.get("senhas"):
+        # Só a lista, sem SIAGS: `limit` não se aplica.
+        if not arquivo_senhas:
+            raise ValueError("extracao com senhas precisa do arquivo das senhas")
+        return argv + ["--arquivo", arquivo_senhas]
     if script == "previa_envio":
         # O botão "Gerar prévia" do painel é liberado para todos: a prévia nunca pode virar envio real.
         argv = [a for a in argv if a not in _FLAGS_PROIBIDAS_NA_PREVIA]
@@ -243,8 +254,27 @@ class JobRunner:
             finally:
                 self._queue.task_done()
 
+    def _arquivo_senhas(self, job: Job) -> Path | None:
+        """Grava as `senhas` do job (uma por linha, sem repetir) para o `--arquivo` do script."""
+        senhas = job.parameters.get("senhas")
+        if not senhas:
+            return None
+        pasta = self.settings.data_dir / "senhas"
+        pasta.mkdir(parents=True, exist_ok=True)
+        caminho = (pasta / f"{job.job_id}.txt").resolve()
+        caminho.write_text("\n".join(dict.fromkeys(senhas)) + "\n", encoding="utf-8")
+        return caminho
+
     async def _run(self, job: Job) -> None:
-        argv = montar_argv(self.settings.scripts[job.script], job.script, job.parameters)
+        arquivo = self._arquivo_senhas(job)
+        try:
+            await self._executar(job, str(arquivo) if arquivo else None)
+        finally:
+            if arquivo is not None:
+                arquivo.unlink(missing_ok=True)
+
+    async def _executar(self, job: Job, arquivo_senhas: str | None) -> None:
+        argv = montar_argv(self.settings.scripts[job.script], job.script, job.parameters, arquivo_senhas)
 
         env = {k: v for k, v in os.environ.items() if not k.startswith("VM_")}
         env.update(RPA_JOB_ID=job.job_id, RPA_EXECUTION_ID=job.execution_id, PYTHONUNBUFFERED="1")

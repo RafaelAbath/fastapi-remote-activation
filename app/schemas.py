@@ -1,5 +1,5 @@
 from enum import StrEnum
-from typing import Any
+from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -22,6 +22,10 @@ class HealthResponse(BaseModel):
     running_jobs: int
 
 
+# Teto da lista manual de senhas da extração (o mesmo do painel).
+MAX_SENHAS = 5000
+
+
 class JobParameters(BaseModel):
     # Só parâmetros declarados; qualquer outro vira 422.
     model_config = ConfigDict(extra="forbid")
@@ -34,6 +38,11 @@ class JobParameters(BaseModel):
     # conferencia_aria (Relatório Aria): dia do envio (AAAA-MM-DD) e sem a consulta ao SIAGS nas pendências.
     data: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     sem_siags: bool | None = Field(default=None, strict=True)
+    # extracao: lista manual de senhas (só dígitos). O script grava só elas, com ORIGEM = ARQUIVO, sem ler o
+    # SIAGS: a VM as põe num arquivo do job e roda `--arquivo <caminho>`.
+    senhas: list[Annotated[str, Field(pattern=r"^\d{5,15}$")]] | None = Field(
+        default=None, min_length=1, max_length=MAX_SENHAS
+    )
     # ca_simulacao / ca_execucao (contra auditoria do ca-http). Viram flags do `python -m siags
     # contra-auditoria`; a filial vai como um item só do argv (sem shell), e ainda assim só letras.
     roteiro: str | None = Field(default=None, min_length=1, max_length=40, pattern=r"^[a-z]+(-[a-z]+)*$")

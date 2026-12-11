@@ -14,6 +14,11 @@ AUTH = {"Authorization": f"Bearer {TOKEN}"}
 SCRIPT = """
 import sys, time
 mode = sys.argv[1]
+if "--arquivo" in sys.argv:
+    caminho = sys.argv[sys.argv.index("--arquivo") + 1]
+    print("args: " + " ".join(sys.argv[2:]), flush=True)
+    print("lista: " + ",".join(open(caminho).read().split()), flush=True)
+    sys.exit(0)
 if mode == "ok":
     print("login ok", flush=True)
     print("senha=123 token: abc", flush=True)
@@ -275,3 +280,35 @@ def test_previa_envio_de_um_lote_passa_o_lote_e_nenhuma_flag_de_envio(client):
 @pytest.mark.parametrize("parameters", [{"limit": 5}, {"sem_aria": True}, {"lote": "opme", "sem_aria": True}])
 def test_previa_envio_so_aceita_lote(client, parameters):
     assert create(client, script="previa_envio", parameters=parameters).status_code == 422
+
+
+def test_extracao_com_senhas_roda_com_arquivo_e_apaga_o_arquivo(client, tmp_path):
+    senhas = ["94482290", "93936110", "94482290"]
+    job_id = create(client, parameters={"senhas": senhas, "limit": 5}).json()["job_id"]
+    job = wait_final(client, job_id)
+    assert job["status"] == "SUCCEEDED"
+    args, lista = (linha.split(" ", 1)[1] for linha in job["log_tail"][:2])
+    caminho = tmp_path / "data" / "senhas" / f"{job_id}.txt"
+    # Só --arquivo: o limit não vale para a lista.
+    assert args == f"args: --arquivo {caminho.resolve()}"
+    assert lista == "lista: 94482290,93936110"
+    assert not caminho.exists()
+
+
+def test_extracao_sem_senhas_continua_com_limit():
+    from app.runner import montar_argv
+
+    assert montar_argv(["py", "extracao.py"], "extracao", {"limit": 5}) == ["py", "extracao.py", "--limit", "5"]
+
+
+@pytest.mark.parametrize(
+    "senhas",
+    [[], ["1234"], ["94482290a"], ["94.482.290"], [94482290], ["9" * 16], ["94482290"] * 5001],
+)
+def test_extracao_recusa_lista_de_senhas_invalida(client, senhas):
+    assert create(client, parameters={"senhas": senhas}).status_code == 422
+
+
+@pytest.mark.parametrize("script", ["designacao", "envio_aria", "previa_envio", "conferencia_aria"])
+def test_senhas_so_na_extracao(client, script):
+    assert create(client, script=script, parameters={"senhas": ["94482290"]}).status_code == 422
