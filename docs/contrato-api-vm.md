@@ -47,6 +47,7 @@ Headers: `Authorization`, `Content-Type: application/json`, `Idempotency-Key: <e
   | Script | Parâmetro | Valores | Na VM |
   |---|---|---|---|
   | `extracao`, `designacao` | `limit` | inteiro 1–10000 | limite do script |
+  | `extracao` | `senhas` | lista de 1 a 5000 textos só com dígitos (5 a 15) | grava a lista num arquivo do job (`data_dir/senhas/<job_id>.txt`, apagado no fim) e roda `--arquivo <caminho>`: só a lista entra na Extração, com ORIGEM = ARQUIVO, sem ler o SIAGS; o `limit` é ignorado |
   | `envio_aria` | `lote` | `opme`, `prazo`, `prioritarias`, `odonto` | `--lote <valor>`; ausente = todos os lotes |
   | `envio_aria` | `sem_aria` | `true` (só vem quando ligado) | `--sem-aria`: só separa os lotes, não envia |
   | `previa_envio` | `lote` | `opme`, `prazo`, `prioritarias`, `odonto` | `--lote <valor>`: prévia só desse lote (os outros lotes de hoje ficam); ausente = todos |

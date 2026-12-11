@@ -93,6 +93,9 @@ Veja [examples/fake_rpa.py](examples/fake_rpa.py).
 
 - O comando vem da allowlist; nada da requisição é interpretado como comando.
   `limit` é repassado como `--limit N` e em `RPA_LIMIT`. Também recebem `RPA_JOB_ID` e `RPA_EXECUTION_ID`.
+- `extracao` aceita também `senhas` (lista manual, 1 a 5000, só dígitos): a API grava a lista em
+  `data_dir/senhas/<job_id>.txt` e roda o comando do `VM_SCRIPTS` com `--arquivo <caminho>` (sem `--limit`); o
+  arquivo é apagado quando o job termina. O `extracao_planilha.py` grava só essas senhas, com ORIGEM = ARQUIVO.
 - `envio_aria` aceita só `lote` (texto) e `sem_aria` (booleano); `previa_envio`, só `lote` (a prévia daquele lote); os outros scripts, só `limit`.
   Parâmetro fora disso → `422`. Flags montadas para o `envio_aria`:
 
