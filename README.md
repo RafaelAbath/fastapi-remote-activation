@@ -4,7 +4,40 @@ API HTTP instalada em cada VM Ubuntu de RPA. Recebe disparos do backend Laravel 
 executa **apenas** scripts da allowlist local como processos e informa o status.
 Contrato: [docs/contrato-api-vm.md](docs/contrato-api-vm.md).
 
+## Operação na VM (produção)
+
+> ⚠️ **Na VM, a API escuta na porta 8001**, e não na 8000 do "Rodando localmente" (que é só para
+> desenvolvimento). O painel chega pelo Caddy, que repassa para a 8001: subir na 8000 ou em `127.0.0.1` deixa o
+> painel com **HTTP 502** e a máquina "offline" (aconteceu em 11/12/2026).
+
+Como o painel chega na Ubuntu 14 (`vm-u14`):
+
+```
+painel --HTTPS--> https://34-95-159-3.sslip.io (porta 443)
+       --> Caddy, no container Docker deploy-web-1 (do projeto deploy-*, que também serve o canaltrue.com)
+       --> uvicorn em 0.0.0.0:8001 (esta API, em ~/trueAuditoria/fastapi-remote-activation, usuário j)
+```
+
+Não existe `/etc/caddy/Caddyfile` na VM: a configuração do Caddy está dentro do container
+(`docker exec deploy-web-1 cat /etc/caddy/Caddyfile`). A porta 5000 é do serviço antigo (`ironman`): não mexa.
+
+| Tarefa | Comando (na VM) |
+|---|---|
+| Subir / reiniciar a API | `cd ~/trueAuditoria/fastapi-remote-activation && .venv/bin/uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8001` |
+| Quem está na porta | `sudo ss -ltnp \| grep -E ':8001 \|:443 '` |
+| A API responde | `curl -s http://127.0.0.1:8001/api/v1/health` (sem token: `{"detail":"Token inválido"}` = ok) |
+| O painel alcança | `curl -s https://34-95-159-3.sslip.io/api/v1/health` (mesma resposta; **502** = a API não está na 8001) |
+| O Caddy aponta para onde | `docker exec deploy-web-1 grep -n -B2 -A3 sslip /etc/caddy/Caddyfile` |
+
+Hoje a API roda **num terminal** (não há serviço `vm-rpa-api` instalado): fechar a sessão, reiniciar a VM ou o
+Docker a derruba. Depois de subir de novo, a execução que estava rodando vira `FAILED` ("API da VM foi
+reiniciada"): rode de novo pelo painel (a designação pula as senhas já designadas). Para não depender do
+terminal, instale o [deploy/vm-rpa-api.service](deploy/vm-rpa-api.service) **com `--port 8001`** e o caminho
+real (seção Deploy).
+
 ## Rodando localmente
+
+Na sua máquina, para desenvolver. **Na VM, use a seção acima** (porta 8001).
 
 ```bash
 python3 -m venv .venv
@@ -125,7 +158,8 @@ reinícios. Ao subir, jobs que estavam `RUNNING` viram `FAILED` ("API da VM foi 
 
 ## Deploy
 
-Exemplo de unidade systemd em [deploy/vm-rpa-api.service](deploy/vm-rpa-api.service). Conforme o
+Exemplo de unidade systemd em [deploy/vm-rpa-api.service](deploy/vm-rpa-api.service). Na `vm-u14`, ajuste para `--port 8001` (é onde o Caddy do
+`deploy-web-1` repassa), o `WorkingDirectory`/`User` para a instalação real e o `EnvironmentFile` para o `.env` de lá. Conforme o
 contrato: restringir a porta via firewall ao IP do Laravel, usar rede privada/VPN e TLS
 (proxy reverso ou `--ssl-keyfile/--ssl-certfile` no uvicorn) e rotacionar o token.
 
