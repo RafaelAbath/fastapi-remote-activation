@@ -1,5 +1,5 @@
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -34,6 +34,19 @@ class JobParameters(BaseModel):
     # conferencia_aria (Relatório Aria): dia do envio (AAAA-MM-DD) e sem a consulta ao SIAGS nas pendências.
     data: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     sem_siags: bool | None = Field(default=None, strict=True)
+    # ca_simulacao / ca_execucao (contra auditoria do ca-http). Viram flags do `python -m siags
+    # contra-auditoria`; a filial vai como um item só do argv (sem shell), e ainda assim só letras.
+    roteiro: str | None = Field(default=None, min_length=1, max_length=40, pattern=r"^[a-z]+(-[a-z]+)*$")
+    ano: int | None = Field(default=None, ge=2015, le=2100, strict=True)
+    filial: str | None = Field(default=None, min_length=1, max_length=60, pattern=r"^[^\W\d_](?:[^\W\d_]|[ .'-])*$")
+    bloco: int | None = Field(default=None, ge=1, le=20, strict=True)
+    # De onde vêm os itens: "fila" (fila de CA no painel, `--fila`) ou "planilha" (blocos PEGS N).
+    origem: Literal["fila", "planilha"] | None = None
+    limite: int | None = Field(default=None, ge=1, le=500, strict=True)
+    trabalhadores: int | None = Field(default=None, ge=1, le=4, strict=True)
+    taxas: bool | None = Field(default=None, strict=True)
+    diarias: bool | None = Field(default=None, strict=True)
+    seguir_acoes: bool | None = Field(default=None, strict=True)
 
 
 class JobCreateRequest(BaseModel):

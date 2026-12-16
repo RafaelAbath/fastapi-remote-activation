@@ -43,6 +43,8 @@ def client(tmp_path: Path):
             "lento": [sys.executable, str(script), "slow"],
             "envio_aria": [sys.executable, str(script), "argv"],
             "conferencia_aria": [sys.executable, str(script), "argv"],
+            "ca_simulacao": [sys.executable, str(script), "argv"],
+            "ca_execucao": [sys.executable, str(script), "argv"],
             # Configurado com --enviar por engano: a prévia tem de tirar a flag.
             "previa_envio": [sys.executable, str(script), "argv", "--enviar"],
         },
@@ -117,6 +119,9 @@ def test_failed_job(client):
     assert "código 3" in job["error"]
 
 
+CA = {"roteiro": "glosa-de-valor", "ano": 2025, "filial": "São Paulo"}
+
+
 @pytest.mark.parametrize(
     "kwargs",
     [
@@ -134,6 +139,20 @@ def test_failed_job(client):
         {"script": "conferencia_aria", "parameters": {"data": "2026-11-14; rm -rf /"}},
         {"script": "conferencia_aria", "parameters": {"sem_aria": True}},
         {"script": "conferencia_aria", "parameters": {"limit": 10}},
+        {"script": "ca_simulacao", "parameters": {}},
+        {"script": "ca_simulacao", "parameters": {"roteiro": "glosa-de-valor"}},
+        {"script": "ca_simulacao", "parameters": {"ano": 2025, "filial": "Recife"}},
+        {"script": "ca_simulacao", "parameters": {**CA, "filial": ""}},
+        {"script": "ca_simulacao", "parameters": {**CA, "roteiro": "glosa; rm -rf /"}},
+        {"script": "ca_simulacao", "parameters": {**CA, "filial": "Brasilia; rm -rf /"}},
+        {"script": "ca_simulacao", "parameters": {**CA, "filial": "--executar"}},
+        {"script": "ca_simulacao", "parameters": {**CA, "ano": "2025"}},
+        {"script": "ca_simulacao", "parameters": {**CA, "trabalhadores": 5}},
+        {"script": "ca_simulacao", "parameters": {**CA, "limit": 10}},
+        {"script": "ca_simulacao", "parameters": {**CA, "origem": "banco"}},
+        {"script": "envio_aria", "parameters": {"origem": "fila"}},
+        {"script": "ca_execucao", "parameters": {**CA, "seguir_acoes": True}},
+        {"script": "extracao", "parameters": {"roteiro": "glosa-de-valor"}},
     ],
 )
 def test_rejects_invalid_payload(client, kwargs):
@@ -208,6 +227,50 @@ def test_conferencia_aria_monta_flags_do_painel(client, parameters, esperado):
     job = wait_final(client, job_id)
     assert job["status"] == "SUCCEEDED"
     assert job["log_tail"][0].split(" ", 1)[1].rstrip() == f"args: {esperado}".rstrip()
+
+
+@pytest.mark.parametrize(
+    ("script", "parameters", "esperado"),
+    [
+        ("ca_simulacao", CA, ["--roteiro", "glosa-de-valor", "--ano", "2025", "--filial", "São Paulo"]),
+        # Sem filial: cada linha usa a coluna FILIAL da planilha.
+        ("ca_simulacao", {"roteiro": "glosa-de-valor", "ano": 2025}, ["--roteiro", "glosa-de-valor", "--ano", "2025"]),
+        (
+            "ca_simulacao",
+            {**CA, "bloco": 2, "limite": 5, "trabalhadores": 3, "seguir_acoes": True, "taxas": False},
+            ["--roteiro", "glosa-de-valor", "--ano", "2025", "--filial", "São Paulo", "--maquina", "2",
+             "--limite", "5", "--trabalhadores", "3", "--seguir-acoes"],
+        ),
+        # Da fila de CA: --fila e nada de bloco, mesmo que venha.
+        (
+            "ca_execucao",
+            {**CA, "origem": "fila", "bloco": 2, "limite": 1},
+            ["--fila", "--roteiro", "glosa-de-valor", "--ano", "2025", "--filial", "São Paulo", "--limite", "1",
+             "--executar", "--sim"],
+        ),
+        ("ca_simulacao", {**CA, "origem": "planilha", "bloco": 3}, ["--roteiro", "glosa-de-valor", "--ano", "2025",
+                                                                  "--filial", "São Paulo", "--maquina", "3"]),
+        (
+            "ca_execucao",
+            {**CA, "roteiro": "glosa-de-quantidade", "diarias": True},
+            ["--roteiro", "glosa-de-quantidade", "--ano", "2025", "--filial", "São Paulo", "--diarias",
+             "--executar", "--sim"],
+        ),
+    ],
+)
+def test_contra_auditoria_monta_flags_do_painel(script, parameters, esperado):
+    from app.runner import montar_argv
+
+    assert montar_argv(["python", "-m", "siags"], script, parameters) == ["python", "-m", "siags", *esperado]
+
+
+def test_contra_auditoria_roda_com_a_filial_num_argumento_so(client):
+    job_id = create(client, script="ca_execucao", parameters={**CA, "limite": 1}).json()["job_id"]
+    job = wait_final(client, job_id)
+    assert job["status"] == "SUCCEEDED"
+    assert job["log_tail"][0].split(" ", 1)[1] == (
+        "args: --roteiro glosa-de-valor --ano 2025 --filial São Paulo --limite 1 --executar --sim"
+    )
 
 
 def test_previa_envio_roda_sem_nenhuma_flag_de_envio(client):

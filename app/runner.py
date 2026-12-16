@@ -29,6 +29,20 @@ RESULT_PREFIXES = {
 }
 _CAMPOS_OBRIGATORIOS = {"extracao": ("senha",), "designacao": ("senha", "setor"), "envio_aria": ("senha",)}
 
+# Contra auditoria (ca-http): parâmetros do painel → flags do `python -m siags contra-auditoria`.
+# `bloco` é o `--maquina` do ca-http (o bloco de colunas `PEGS N` da planilha): no painel,
+# "máquina" é esta VM.
+_FLAGS_CA = {
+    "roteiro": "--roteiro",
+    "ano": "--ano",
+    "filial": "--filial",
+    "bloco": "--maquina",
+    "limite": "--limite",
+    "trabalhadores": "--trabalhadores",
+}
+_PARAMETROS_CA = {*_FLAGS_CA, "taxas", "diarias", "origem"}
+SCRIPTS_CA = ("ca_simulacao", "ca_execucao")
+
 # Parâmetros aceitos por script (nome em VM_SCRIPTS); os não listados aceitam só `limit`.
 # previa_envio aceita só `lote`: é o envio_aria.py sem --enviar (monta os lotes e o relatório, não envia);
 # com `lote`, a prévia refaz só aquele lote e mantém os outros de hoje.
@@ -36,8 +50,15 @@ PARAMETROS_POR_SCRIPT = {
     "envio_aria": {"lote", "sem_aria"},
     "conferencia_aria": {"data", "lote", "sem_siags"},
     "previa_envio": {"lote"},
+    "ca_simulacao": _PARAMETROS_CA | {"seguir_acoes"},
+    "ca_execucao": _PARAMETROS_CA,
 }
 PARAMETROS_PADRAO = {"limit"}
+
+# Sem estes o script nem começa: o ca-http recusaria, mas só depois de subir o processo.
+# A filial é opcional: sem ela, cada linha usa a coluna FILIAL da planilha (o ca-http roda filial por
+# filial e recusa a rodada se alguma linha vier sem).
+PARAMETROS_OBRIGATORIOS = {script: {"roteiro", "ano"} for script in SCRIPTS_CA}
 
 # Flags que tornam o envio_aria.py um envio real (ou mudam a prévia): nunca rodam na prévia, mesmo que
 # alguém as ponha no comando do VM_SCRIPTS por engano.
@@ -46,6 +67,10 @@ _FLAGS_PROIBIDAS_NA_PREVIA = {"--enviar", "--sem-confirmacao", "--sem-aria"}
 
 def parametros_aceitos(script: str) -> set[str]:
     return PARAMETROS_POR_SCRIPT.get(script, PARAMETROS_PADRAO)
+
+
+def parametros_obrigatorios(script: str) -> set[str]:
+    return PARAMETROS_OBRIGATORIOS.get(script, set())
 
 
 def montar_argv(base: list[str], script: str, parametros: dict) -> list[str]:
@@ -70,6 +95,25 @@ def montar_argv(base: list[str], script: str, parametros: dict) -> list[str]:
             argv += ["--lote", parametros["lote"]]
         if parametros.get("sem_siags"):
             argv += ["--sem-siags"]
+    elif script in SCRIPTS_CA:
+        # origem "fila": os itens vêm da fila de CA no painel (`--fila`), e não de um bloco da planilha,
+        # então o bloco nunca vai junto. Sem origem, vale a planilha (painéis anteriores à fila).
+        da_fila = parametros.get("origem") == "fila"
+        if da_fila:
+            argv += ["--fila"]
+        for nome, flag in _FLAGS_CA.items():
+            if nome == "bloco" and da_fila:
+                continue
+            if parametros.get(nome) is not None:
+                argv += [flag, str(parametros[nome])]
+        for nome in ("taxas", "diarias", "seguir_acoes"):
+            if parametros.get(nome):
+                argv += ["--" + nome.replace("_", "-")]
+        if script == "ca_execucao":
+            # Escreve no SIAGS. `--sim` pula a confirmação digitada: o stdin daqui é fechado, e a
+            # confirmação é o disparo no painel (só Gestor+). O ca-http ainda exige
+            # SIAGS_CA_AUTORIZADO=sim no .env dele: a segunda chave continua na máquina.
+            argv += ["--executar", "--sim"]
     elif "limit" in parametros:
         argv += ["--limit", str(parametros["limit"])]
     return argv
