@@ -52,7 +52,13 @@ PARAMETROS_POR_SCRIPT = {
     "previa_envio": {"lote"},
     "ca_simulacao": _PARAMETROS_CA | {"seguir_acoes"},
     "ca_execucao": _PARAMETROS_CA,
+    # Botão "Atualizar fases" do painel: `python -m siags atualizar-fases`, só lê o SIAGS.
+    "ca_fases": {"trabalhadores", "limite"},
 }
+
+# Tetos por script acima do que o schema aceita para todos: a rodada de CA escreve no SIAGS e fica
+# em até 4 sessões e 500 itens; a leitura de fases só lê e vai a 10 sessões e 20 mil PEGs.
+TETOS_POR_SCRIPT = {script: {"trabalhadores": 4, "limite": 500} for script in SCRIPTS_CA}
 PARAMETROS_PADRAO = {"limit"}
 
 # Sem estes o script nem começa: o ca-http recusaria, mas só depois de subir o processo.
@@ -71,6 +77,16 @@ def parametros_aceitos(script: str) -> set[str]:
 
 def parametros_obrigatorios(script: str) -> set[str]:
     return PARAMETROS_OBRIGATORIOS.get(script, set())
+
+
+def acima_do_teto(script: str, parametros: dict) -> list[str]:
+    """Os parâmetros que passam do teto do script (ex.: `trabalhadores (máx. 4)`)."""
+    tetos = TETOS_POR_SCRIPT.get(script, {})
+    return [
+        f"{nome} (máx. {teto})"
+        for nome, teto in tetos.items()
+        if isinstance(parametros.get(nome), int) and parametros[nome] > teto
+    ]
 
 
 def montar_argv(base: list[str], script: str, parametros: dict) -> list[str]:
@@ -114,6 +130,12 @@ def montar_argv(base: list[str], script: str, parametros: dict) -> list[str]:
             # confirmação é o disparo no painel (só Gestor+). O ca-http ainda exige
             # SIAGS_CA_AUTORIZADO=sim no .env dele: a segunda chave continua na máquina.
             argv += ["--executar", "--sim"]
+    elif script == "ca_fases":
+        # Só lê o SIAGS: nenhuma flag de escrita existe neste subcomando.
+        if parametros.get("trabalhadores") is not None:
+            argv += ["--trabalhadores", str(parametros["trabalhadores"])]
+        if parametros.get("limite") is not None:
+            argv += ["--limite", str(parametros["limite"])]
     elif "limit" in parametros:
         argv += ["--limit", str(parametros["limit"])]
     return argv

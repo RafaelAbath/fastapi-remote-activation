@@ -45,6 +45,7 @@ def client(tmp_path: Path):
             "conferencia_aria": [sys.executable, str(script), "argv"],
             "ca_simulacao": [sys.executable, str(script), "argv"],
             "ca_execucao": [sys.executable, str(script), "argv"],
+            "ca_fases": [sys.executable, str(script), "argv"],
             # Configurado com --enviar por engano: a prévia tem de tirar a flag.
             "previa_envio": [sys.executable, str(script), "argv", "--enviar"],
         },
@@ -290,3 +291,22 @@ def test_previa_envio_de_um_lote_passa_o_lote_e_nenhuma_flag_de_envio(client):
 @pytest.mark.parametrize("parameters", [{"limit": 5}, {"sem_aria": True}, {"lote": "opme", "sem_aria": True}])
 def test_previa_envio_so_aceita_lote(client, parameters):
     assert create(client, script="previa_envio", parameters=parameters).status_code == 422
+
+
+def test_atualizar_fases_passa_so_trabalhadores_e_limite(client):
+    job_id = create(client, script="ca_fases", parameters={"trabalhadores": 8, "limite": 7000}).json()["job_id"]
+    job = wait_final(client, job_id)
+    assert job["status"] == "SUCCEEDED"
+    assert job["log_tail"][0].split(" ", 1)[1] == "args: --trabalhadores 8 --limite 7000"
+
+
+@pytest.mark.parametrize(
+    "parameters", [{"roteiro": "glosa-de-valor"}, {"trabalhadores": 11}, {"executar": True}, {"limit": 5}]
+)
+def test_atualizar_fases_recusa_o_resto(client, parameters):
+    assert create(client, script="ca_fases", parameters=parameters).status_code == 422
+
+
+def test_rodada_de_ca_continua_com_teto_de_4_sessoes_e_500_itens(client):
+    assert create(client, script="ca_simulacao", parameters={**CA, "trabalhadores": 5}).status_code == 422
+    assert create(client, script="ca_simulacao", parameters={**CA, "limite": 501}).status_code == 422
