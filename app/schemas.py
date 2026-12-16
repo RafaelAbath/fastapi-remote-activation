@@ -1,5 +1,5 @@
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -40,6 +40,8 @@ class JobParameters(BaseModel):
     ano: int | None = Field(default=None, ge=2015, le=2100, strict=True)
     filial: str | None = Field(default=None, min_length=1, max_length=60, pattern=r"^[^\W\d_](?:[^\W\d_]|[ .'-])*$")
     bloco: int | None = Field(default=None, ge=1, le=20, strict=True)
+    # De onde vêm os itens: "fila" (fila de CA no painel, `--fila`) ou "planilha" (blocos PEGS N).
+    origem: Literal["fila", "planilha"] | None = None
     limite: int | None = Field(default=None, ge=1, le=500, strict=True)
     trabalhadores: int | None = Field(default=None, ge=1, le=4, strict=True)
     taxas: bool | None = Field(default=None, strict=True)

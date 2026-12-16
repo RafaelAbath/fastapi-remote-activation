@@ -140,13 +140,17 @@ CA = {"roteiro": "glosa-de-valor", "ano": 2025, "filial": "São Paulo"}
         {"script": "conferencia_aria", "parameters": {"sem_aria": True}},
         {"script": "conferencia_aria", "parameters": {"limit": 10}},
         {"script": "ca_simulacao", "parameters": {}},
-        {"script": "ca_simulacao", "parameters": {"roteiro": "glosa-de-valor", "ano": 2025}},
+        {"script": "ca_simulacao", "parameters": {"roteiro": "glosa-de-valor"}},
+        {"script": "ca_simulacao", "parameters": {"ano": 2025, "filial": "Recife"}},
+        {"script": "ca_simulacao", "parameters": {**CA, "filial": ""}},
         {"script": "ca_simulacao", "parameters": {**CA, "roteiro": "glosa; rm -rf /"}},
         {"script": "ca_simulacao", "parameters": {**CA, "filial": "Brasilia; rm -rf /"}},
         {"script": "ca_simulacao", "parameters": {**CA, "filial": "--executar"}},
         {"script": "ca_simulacao", "parameters": {**CA, "ano": "2025"}},
         {"script": "ca_simulacao", "parameters": {**CA, "trabalhadores": 5}},
         {"script": "ca_simulacao", "parameters": {**CA, "limit": 10}},
+        {"script": "ca_simulacao", "parameters": {**CA, "origem": "banco"}},
+        {"script": "envio_aria", "parameters": {"origem": "fila"}},
         {"script": "ca_execucao", "parameters": {**CA, "seguir_acoes": True}},
         {"script": "extracao", "parameters": {"roteiro": "glosa-de-valor"}},
     ],
@@ -229,12 +233,23 @@ def test_conferencia_aria_monta_flags_do_painel(client, parameters, esperado):
     ("script", "parameters", "esperado"),
     [
         ("ca_simulacao", CA, ["--roteiro", "glosa-de-valor", "--ano", "2025", "--filial", "São Paulo"]),
+        # Sem filial: cada linha usa a coluna FILIAL da planilha.
+        ("ca_simulacao", {"roteiro": "glosa-de-valor", "ano": 2025}, ["--roteiro", "glosa-de-valor", "--ano", "2025"]),
         (
             "ca_simulacao",
             {**CA, "bloco": 2, "limite": 5, "trabalhadores": 3, "seguir_acoes": True, "taxas": False},
             ["--roteiro", "glosa-de-valor", "--ano", "2025", "--filial", "São Paulo", "--maquina", "2",
              "--limite", "5", "--trabalhadores", "3", "--seguir-acoes"],
         ),
+        # Da fila de CA: --fila e nada de bloco, mesmo que venha.
+        (
+            "ca_execucao",
+            {**CA, "origem": "fila", "bloco": 2, "limite": 1},
+            ["--fila", "--roteiro", "glosa-de-valor", "--ano", "2025", "--filial", "São Paulo", "--limite", "1",
+             "--executar", "--sim"],
+        ),
+        ("ca_simulacao", {**CA, "origem": "planilha", "bloco": 3}, ["--roteiro", "glosa-de-valor", "--ano", "2025",
+                                                                  "--filial", "São Paulo", "--maquina", "3"]),
         (
             "ca_execucao",
             {**CA, "roteiro": "glosa-de-quantidade", "diarias": True},

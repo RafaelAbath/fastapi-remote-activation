@@ -40,7 +40,7 @@ _FLAGS_CA = {
     "limite": "--limite",
     "trabalhadores": "--trabalhadores",
 }
-_PARAMETROS_CA = {*_FLAGS_CA, "taxas", "diarias"}
+_PARAMETROS_CA = {*_FLAGS_CA, "taxas", "diarias", "origem"}
 SCRIPTS_CA = ("ca_simulacao", "ca_execucao")
 
 # Parâmetros aceitos por script (nome em VM_SCRIPTS); os não listados aceitam só `limit`.
@@ -56,7 +56,9 @@ PARAMETROS_POR_SCRIPT = {
 PARAMETROS_PADRAO = {"limit"}
 
 # Sem estes o script nem começa: o ca-http recusaria, mas só depois de subir o processo.
-PARAMETROS_OBRIGATORIOS = {script: {"roteiro", "ano", "filial"} for script in SCRIPTS_CA}
+# A filial é opcional: sem ela, cada linha usa a coluna FILIAL da planilha (o ca-http roda filial por
+# filial e recusa a rodada se alguma linha vier sem).
+PARAMETROS_OBRIGATORIOS = {script: {"roteiro", "ano"} for script in SCRIPTS_CA}
 
 # Flags que tornam o envio_aria.py um envio real (ou mudam a prévia): nunca rodam na prévia, mesmo que
 # alguém as ponha no comando do VM_SCRIPTS por engano.
@@ -94,7 +96,14 @@ def montar_argv(base: list[str], script: str, parametros: dict) -> list[str]:
         if parametros.get("sem_siags"):
             argv += ["--sem-siags"]
     elif script in SCRIPTS_CA:
+        # origem "fila": os itens vêm da fila de CA no painel (`--fila`), e não de um bloco da planilha,
+        # então o bloco nunca vai junto. Sem origem, vale a planilha (painéis anteriores à fila).
+        da_fila = parametros.get("origem") == "fila"
+        if da_fila:
+            argv += ["--fila"]
         for nome, flag in _FLAGS_CA.items():
+            if nome == "bloco" and da_fila:
+                continue
             if parametros.get(nome) is not None:
                 argv += [flag, str(parametros[nome])]
         for nome in ("taxas", "diarias", "seguir_acoes"):
