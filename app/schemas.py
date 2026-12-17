@@ -42,8 +42,10 @@ class JobParameters(BaseModel):
     bloco: int | None = Field(default=None, ge=1, le=20, strict=True)
     # De onde vêm os itens: "fila" (fila de CA no painel, `--fila`) ou "planilha" (blocos PEGS N).
     origem: Literal["fila", "planilha"] | None = None
-    limite: int | None = Field(default=None, ge=1, le=500, strict=True)
-    trabalhadores: int | None = Field(default=None, ge=1, le=4, strict=True)
+    # Teto geral; os scripts de rodada de CA têm teto menor (runner.TETOS_POR_SCRIPT: 500 e 4).
+    # ca_fases (botão "Atualizar fases"): PEGs a ler e sessões do SIAGS.
+    limite: int | None = Field(default=None, ge=1, le=20000, strict=True)
+    trabalhadores: int | None = Field(default=None, ge=1, le=10, strict=True)
     taxas: bool | None = Field(default=None, strict=True)
     diarias: bool | None = Field(default=None, strict=True)
     seguir_acoes: bool | None = Field(default=None, strict=True)

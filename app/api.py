@@ -1,7 +1,14 @@
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 
 from app import __version__
-from app.runner import IdempotencyConflict, JobNotCancellable, JobRunner, parametros_aceitos, parametros_obrigatorios
+from app.runner import (
+    IdempotencyConflict,
+    JobNotCancellable,
+    JobRunner,
+    acima_do_teto,
+    parametros_aceitos,
+    parametros_obrigatorios,
+)
 from app.schemas import (
     HealthResponse,
     JobCreatedResponse,
@@ -60,6 +67,12 @@ async def create_job(
         raise HTTPException(
             status_code=422,
             detail=f"Parâmetro(s) obrigatório(s) do script '{body.script}': {', '.join(sorted(faltando))}",
+        )
+    altos = acima_do_teto(body.script, body.parameters.model_dump(exclude_none=True))
+    if altos:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Parâmetro(s) acima do teto do script '{body.script}': {', '.join(altos)}",
         )
     try:
         job = runner.submit(idempotency_key or body.execution_id, body)
